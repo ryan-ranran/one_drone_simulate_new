@@ -395,9 +395,7 @@ class FlightBridge(Node):
         self.ego_odom = None
         self.ego_odom_at = -math.inf
         self.hold_target = None
-        if self.takeoff_pending and self.bootstrap is None and self.state == 'TAKEOFF':
-            self.abort_takeoff('LOCALIZATION_RESET_DURING_TAKEOFF')
-        elif not self.takeoff_pending:
+        if not self.takeoff_pending:
             self.takeoff_target = None
         self.clear_command('VIO_RESET', cutoff=True)
 

@@ -11,9 +11,9 @@ def generate_launch_description():
             default_value=(
                 '/dev/v4l/by-id/'
                 'usb-USB_Camera_USB_Camera_01.00.00-video-index0')),
-        DeclareLaunchArgument('width', default_value='2560'),
-        DeclareLaunchArgument('height', default_value='800'),
-        DeclareLaunchArgument('fps', default_value='15.0'),
+        DeclareLaunchArgument('width', default_value='640'),
+        DeclareLaunchArgument('height', default_value='480'),
+        DeclareLaunchArgument('fps', default_value='30.0'),
         DeclareLaunchArgument('publish_combined', default_value='false'),
         Node(
             package='camera_stream',
