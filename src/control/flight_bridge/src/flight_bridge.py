@@ -454,6 +454,9 @@ class FlightBridge(Node):
             self.reset_command_cutoff = self.now()
 
     def on_position_command(self, msg):
+        if self.state in ('FRONT_ALIGNING', 'FRONT_VISUAL_HOLD',
+                          'FRONT_ALIGNED_HOLD'):
+            return
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if stamp <= self.reset_command_cutoff:
             return
@@ -504,7 +507,7 @@ class FlightBridge(Node):
         return math.sqrt(velocity.x*velocity.x + velocity.y*velocity.y + velocity.z*velocity.z)
 
     def on_front_visual_alignment(self, msg):
-        “”“存放收到的消息”“”
+        """放收到的消息"""
         if msg.header.frame_id != 'base_link':
             self.get_logger().warn(
                 f'Front visual target frame {msg.header.frame_id!r} is not base_link',
@@ -541,10 +544,10 @@ class FlightBridge(Node):
         return response
 
     def resume_navigation(self, _request, response):
-        “”“恢复导航模式”“”
-        if self.state != 'FRONT_ALIGNED_HOLD':
+        """恢复导航模式"""
+        if self.state not in ('FRONT_VISUAL_HOLD', 'FRONT_ALIGNED_HOLD'):
             response.success = False
-            response.message = 'Front alignment is not holding'
+            response.message = 'Front visual alignment is not holding'
             return response
         if not self.offboard_active() or self.status is None or not self.status.armed or not self.pose_valid():
             response.success = False
@@ -609,7 +612,7 @@ class FlightBridge(Node):
 
 
         response.success = self.state in ('TAKEOFF', 'CRUISE', 'HOLD', 'FRONT_ALIGNING',
-                                          'FRONT_ALIGNED_HOLD',
+                                          'FRONT_VISUAL_HOLD', 'FRONT_ALIGNED_HOLD',
                                           'BOOTSTRAP_TAKEOFF', 'BOOTSTRAP_PRESTREAM',
                                           'PRESTREAM', 'ARMING')
 #先定位准确再下
@@ -718,6 +721,10 @@ class FlightBridge(Node):
             self.yaw_mode = 'ZERO_VELOCITY'
             self.px4_adapter.velocity_ned((0., 0., 0.))
 
+    def front_visual_session_active(self):
+        return self.state in (
+            'FRONT_ALIGNING', 'FRONT_VISUAL_HOLD', 'FRONT_ALIGNED_HOLD')
+
     def standby_setpoint(self):
         # PX4 requires a setpoint stream before the RC can select OFFBOARD.
         # These setpoints do not take control in a manual flight mode.
@@ -755,7 +762,10 @@ class FlightBridge(Node):
             self.clear_command('PX4_STATUS_STALE', cutoff=True)
             self.takeoff_target = None
             if self.status.armed:
-                self.hold_position('PX4_STATUS_STALE')
+                self.hold_position(
+                    'PX4_STATUS_STALE',
+                    state=('FRONT_VISUAL_HOLD' if self.front_visual_session_active()
+                           else 'HOLD'))
             else:
                 self.state = 'IDLE'
                 self.standby_setpoint()
@@ -788,9 +798,25 @@ class FlightBridge(Node):
             self.standby_setpoint()
             return
 
+        if self.state == 'FRONT_VISUAL_HOLD':
+            target_age = self.now() - self.front_visual_alignment_at
+            if (self.pose_valid() and self.front_visual_alignment_target is not None and
+                    target_age <= float(self.p('front_visual_alignment_target_timeout'))):
+                self.state = 'FRONT_ALIGNING'
+                self.front_visual_alignment_started = self.now()
+                self.front_visual_aligned_since = None
+                self.hold_reason = ''
+            else:
+                self.hold_position(
+                    self.hold_reason or 'WAITING_FOR_FRONT_VISUAL_ALIGNMENT',
+                    state='FRONT_VISUAL_HOLD')
+                return
         if self.state == 'FRONT_ALIGNED_HOLD':
-            self.hold_position('FRONT_VISUAL_ALIGNMENT_COMPLETE',
-                               state='FRONT_ALIGNED_HOLD')
+            if self.hold_reason:
+                reason = self.hold_reason
+            else:
+                reason = 'FRONT_VISUAL_ALIGNMENT_COMPLETE'
+            self.hold_position(reason, state=self.state)
             return
         if self.state == 'FRONT_ALIGNING':
             if not active or not self.status.armed:
@@ -803,12 +829,14 @@ class FlightBridge(Node):
             target_age = self.now() - self.front_visual_alignment_at
             if elapsed >= float(self.p('front_visual_alignment_timeout')) or not self.pose_valid():
                 self.hold_position('FRONT_VISUAL_ALIGNMENT_TIMEOUT' if self.pose_valid()
-                                   else 'FRONT_VISUAL_ALIGNMENT_POSITION_UNAVAILABLE')
+                                   else 'FRONT_VISUAL_ALIGNMENT_POSITION_UNAVAILABLE',
+                                   state='FRONT_VISUAL_HOLD')
                 self.front_visual_alignment_started = self.front_visual_aligned_since = None
                 return
             if (self.front_visual_alignment_target is None or
                     target_age > float(self.p('front_visual_alignment_target_timeout'))):
-                self.hold_position('WAITING_FOR_FRONT_VISUAL_ALIGNMENT')
+                self.hold_position('WAITING_FOR_FRONT_VISUAL_ALIGNMENT',
+                                   state='FRONT_VISUAL_HOLD')
                 self.front_visual_alignment_started = self.front_visual_aligned_since = None
                 return
 

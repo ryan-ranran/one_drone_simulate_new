@@ -100,8 +100,10 @@ def test_front_alignment_holds_when_tag_is_lost(bridge):
     n.now = lambda: 100.6
     n.pose_at = n.status_at = n.ego_odom_at = 100.6
     n.tick()
-    assert n.state == 'HOLD'
+    assert n.state == 'FRONT_VISUAL_HOLD'
     assert n.hold_reason == 'WAITING_FOR_FRONT_VISUAL_ALIGNMENT'
+    n.on_position_command(command(100.6))
+    assert n.cmd is None
     n.px4_adapter.position.assert_called_with((1., 2., -1.5), 0.)
 
 
@@ -148,6 +150,41 @@ def test_front_aligned_hold_rejects_ego_until_explicit_resume(bridge):
     n.tick()
     assert n.state == 'CRUISE'
     assert n.px4_adapter.velocity_body.call_args.args[0] == pytest.approx((.2, 0., 0.))
+
+
+def test_front_visual_hold_rejects_ego_until_explicit_resume(bridge):
+    n = bridge
+    n.state = 'FRONT_VISUAL_HOLD'
+    n.hold_reason = 'WAITING_FOR_FRONT_VISUAL_ALIGNMENT'
+    n.hold_target = (1., 2., -1.5)
+    n.on_position_command(command(100.))
+    n.tick()
+
+    assert n.state == 'FRONT_VISUAL_HOLD'
+    assert n.cmd is None
+    n.px4_adapter.velocity_body.assert_not_called()
+
+    response = n.resume_navigation(Trigger.Request(), Trigger.Response())
+    assert response.success
+    assert n.state == 'HOLD'
+
+
+def test_front_visual_hold_resumes_alignment_when_tag_returns(bridge):
+    n = bridge
+    n.state = 'FRONT_VISUAL_HOLD'
+    n.hold_target = (1., 2., -1.5)
+    n.front_visual_alignment_started = n.now()
+    target = PoseStamped()
+    target.header.frame_id = 'base_link'
+    target.header.stamp.sec = 100
+    target.pose.position.x = 1.8
+    n.front_visual_alignment_target = target
+    n.front_visual_alignment_at = n.now()
+    n.tick()
+
+    assert n.state == 'FRONT_ALIGNING'
+    assert n.px4_adapter.velocity_body.call_args.args[0] == pytest.approx((.15, 0., 0.))
+    n.px4_adapter.position.assert_not_called()
 
 
 def test_command_loss_latches_stop_then_fresh_command_resumes(bridge):
