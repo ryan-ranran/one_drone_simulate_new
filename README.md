@@ -173,6 +173,18 @@ bash scripts/start_algorithm_sim.sh
 默认出生位置为 `(1.3, 9.4, 0.5)`，yaw 为 `-π/2`，机头与前视相机朝场内纵向（Gazebo 世界 −Y）。可通过 `SPAWN_POSE=x,y,z,roll,pitch,yaw` 环境变量覆盖，角度单位为 rad；修改后需重启仿真。该朝向属于仿真世界，不代表 OpenVINS 的初始 `odom` 航向。
 仿真机带一枚朝下的 640×480 RGB 相机，图像和内参分别发布到 `/uav1/d435i/down/image_raw`、`/uav1/d435i/down/camera_info`。起飞点有一枚向上的 AprilTag 36h11 ID 0。将 `startup.visual_landing_enabled` 设为 `true` 后，`/land` 会先依据标签在 `base_link` 中的偏差进行低速悬停对准；连续稳定后才请求 PX4 `AUTO.LAND`。视觉超时、丢帧或偏差过大时保持悬停，不修改 `/odom` 或 `map→odom`。
 
+仿真前视 RGB 相机同时运行独立的 AprilTag 检测实例，标签目标发布到
+`/uav1/apriltag/front_target`。飞机处于 OFFBOARD 飞行状态时，可调用
+`ros2 service call /front_align std_srvs/srv/Trigger`。调用后 Flight Bridge
+停止执行 Ego 轨迹，以机体坐标三轴低速闭环，最终悬停在标签正前方约
+1.5 m；标签丢失、位置失效或超时时立即保持当前位置悬停。
+对齐稳定后进入 `FRONT_ALIGNED_HOLD`，会持续忽略 Ego 轨迹，避免旧导航目标
+把飞机拉回；只有调用 `ros2 service call /resume_navigation std_srvs/srv/Trigger`
+才恢复导航。
+前视和下视对齐的启用状态由 `startup` 中各自的开关控制，仿真/真机相机
+话题和外参则由对应 profile 中的 `front_cam_*`、`landing_cam_*` 选择；不再
+由 `sim` 隐式决定。
+
 **终端 B：启动算法与 RViz。**
 
 ```bash

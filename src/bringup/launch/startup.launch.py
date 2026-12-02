@@ -59,8 +59,12 @@ def configure_arguments(context, values):
     profile = values['simulation' if sim else 'hardware']
     defaults = {**values['startup'], **profile}
     names = ('localization_source', 'perception_enabled', 'flight_control', 'yaw_control', 'bootstrap_takeoff', 'bootstrap_height_source', 'bootstrap_hover_thrust', 'bootstrap_max_thrust', 'depth_source', 'calibration_dir', 'target_system', 'mavros_ns', 'fcu_url', 'gcs_url',
-             'visual_landing_enabled', 'bootstrap_takeoff', 'bootstrap_height_source', 'bootstrap_hover_thrust', 'bootstrap_max_thrust', 'depth_source', 'calibration_dir', 'target_system', 'mavros_ns', 'fcu_url', 'gcs_url',             'map_file', 'cam0_topic', 'cam1_topic', 'imu_topic', 'depth_topic',
-             'depth_info_topic', 'depth_scale')
+             'visual_landing_enabled', 'front_visual_alignment_enabled', 'bootstrap_takeoff', 'bootstrap_height_source', 'bootstrap_hover_thrust', 'bootstrap_max_thrust', 'depth_source', 'calibration_dir', 'target_system', 'mavros_ns', 'fcu_url', 'gcs_url',             'map_file', 'cam0_topic', 'cam1_topic', 'imu_topic', 'depth_topic',
+             'depth_info_topic', 'depth_scale',
+             'landing_cam_topic', 'landing_cam_info_topic',
+             'landing_cam_translation', 'landing_cam_rotation', 'landing_tag_size',
+             'front_cam_topic', 'front_cam_info_topic',
+             'front_cam_translation', 'front_cam_rotation', 'front_tag_size')
     return [
         *[DeclareLaunchArgument(name, default_value=launch_value(defaults[name]))
           for name in names],
@@ -94,8 +98,49 @@ def setup(context):
         required_topics += ['imu_topic']
     if perception and mode == 'hardware':
         required_topics += ['cam0_topic', 'depth_topic', 'depth_info_topic']
+    def camera_vector(name, expected_length):
+        value = yaml.safe_load(arg(name))
+        if (not isinstance(value, list) or len(value) != expected_length or
+                not all(isinstance(item, (int, float)) and not isinstance(item, bool)
+                        for item in value)):
+            raise ValueError(f'{name} must contain {expected_length} numeric values')
+        return value
     if not sim and any(not arg(key) for key in required_topics):
         raise ValueError('selected localization/depth source needs its input topics')
+    visual_enabled = arg('visual_landing_enabled').lower() == 'true'
+    front_visual_enabled = arg('front_visual_alignment_enabled').lower() == 'true'
+    if visual_enabled and (not arg('landing_cam_topic') or not arg('landing_cam_info_topic')):
+        raise ValueError('visual landing needs landing_cam_topic and landing_cam_info_topic')
+    if front_visual_enabled and (not arg('front_cam_topic') or not arg('front_cam_info_topic')):
+        raise ValueError('front visual alignment needs front_cam_topic and front_cam_info_topic')
+    if visual_enabled:
+        landing_cam_translation = camera_vector('landing_cam_translation', 3)
+        landing_cam_rotation = camera_vector('landing_cam_rotation', 9)
+        landing_tag_size = float(arg('landing_tag_size'))
+    if front_visual_enabled:
+        front_cam_translation = camera_vector('front_cam_translation', 3)
+        front_cam_rotation = camera_vector('front_cam_rotation', 9)
+        front_tag_size = float(arg('front_tag_size'))
+    landing_detector_params = {
+        'image_topic': arg('landing_cam_topic'),
+        'camera_info_topic': arg('landing_cam_info_topic')}
+    if visual_enabled:
+        landing_detector_params.update(
+            tag_size=landing_tag_size,
+            camera_translation=landing_cam_translation,
+            camera_rotation_optical_to_base=landing_cam_rotation)
+    front_detector_params = {
+        'image_topic': arg('front_cam_topic'),
+        'camera_info_topic': arg('front_cam_info_topic'),
+        'output_topic': '/uav1/apriltag/front_target',
+        'status_topic': '/uav1/apriltag/front_alignment_status',
+        'min_tag_height': -20.0,
+        'max_tag_height': 20.0}
+    if front_visual_enabled:
+        front_detector_params.update(
+            tag_size=front_tag_size,
+            camera_translation=front_cam_translation,
+            camera_rotation_optical_to_base=front_cam_rotation)
     target_system = int(arg('target_system'))
     mavros_ns = arg('mavros_ns').strip('/')
     if not mavros_ns or not arg('fcu_url'):
@@ -147,6 +192,7 @@ def setup(context):
                      for i in range(2)]
     bridge_topics += ['/uav1/d435i/imu@sensor_msgs/msg/Imu[gz.msgs.IMU',
                       '/uav1/d435i/color/image_raw@sensor_msgs/msg/Image[gz.msgs.Image',
+                      '/uav1/d435i/color/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
                       '/uav1/d435i/down/image_raw@sensor_msgs/msg/Image[gz.msgs.Image',
                       '/uav1/d435i/down/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
                       '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
@@ -339,13 +385,22 @@ def setup(context):
                 parameters=[common, {'autostart': True,
                                      'node_names': ['map_server']}]),
         ])
-    visual_enabled = sim and arg('visual_landing_enabled').lower() == 'true'
     apriltag_align = Node(
         package='apriltag_align', executable='apriltag_align',
         name='apriltag_align', output='screen',
         condition=IfCondition('true' if visual_enabled else 'false'),
-        parameters=[common, str(Path(get_package_share_directory('apriltag_align')) /
-                                 'config/params.yaml')])
+        parameters=[common,
+                    str(Path(get_package_share_directory('apriltag_align')) /
+                        'config/params.yaml'),
+                    landing_detector_params])
+    apriltag_front_align = Node(
+        package='apriltag_align', executable='apriltag_align',
+        name='apriltag_front_align', output='screen',
+        condition=IfCondition('true' if front_visual_enabled else 'false'),
+        parameters=[common,
+                    str(Path(get_package_share_directory('apriltag_align')) /
+                        'config/params.yaml'),
+                    front_detector_params])
     flight_bridge = Node(
         package='flight_bridge', executable='flight_bridge',
         name='flight_bridge', output='screen',
@@ -358,7 +413,8 @@ def setup(context):
                      'bootstrap_hover_thrust': float(arg('bootstrap_hover_thrust')),
                      'bootstrap_max_thrust': float(arg('bootstrap_max_thrust')),
                      'yaw_control': arg('yaw_control').lower() == 'true',
-                     'visual_landing_enabled': visual_enabled}])
+                     'visual_landing_enabled': visual_enabled,
+                     'front_visual_alignment_enabled': front_visual_enabled}])
     rviz_tf_filter = Node(
         package='rviz_tf_shift', executable='tf_display_filter.py',
         name='rviz_tf_filter', output='screen',
@@ -398,6 +454,7 @@ def setup(context):
         goal_manager,                # RViz goal -> EGO target
         decision_manager,            # navigation ready -> selected decision -> ordered waypoints
         apriltag_align,              # downward tag -> base_link landing correction
+        apriltag_front_align,        # forward tag -> base_link front alignment correction
         flight_bridge,               # EGO PositionCommand -> visual alignment -> PX4
         rviz_tf_filter,              # navigation TF only for RViz
         one_drone_rviz,

@@ -22,12 +22,14 @@ def startup():
 
 
 def launch_nodes(startup, sim, source, perception, flight_control=False, yaw_control=True,
-                 mavros_ns='/mavros'):
+                 mavros_ns='/mavros', overrides=None):
     values = yaml.safe_load((Path(get_package_share_directory('bringup')) /
                             'params/launch.yaml').read_text())
     params = {**values['startup'], **values['simulation' if sim else 'hardware']}
     params.update(sim=sim, rviz=False, flight_control=flight_control, yaw_control=yaw_control,
                   localization_source=source, perception_enabled=perception, mavros_ns=mavros_ns)
+    if overrides:
+        params.update(overrides)
     if not perception and source == 'microvio':
         # A camera-free check must not read or require any camera calibration.
         params.update(calibration_dir='/does/not/exist', cam0_topic='', cam1_topic='',
@@ -85,6 +87,52 @@ def test_launch_passes_yaw_control_to_flight_bridge(startup, enabled):
     for group in evaluate_parameters(context, nodes['flight_bridge']._Node__parameters):
         merged.update(group)
     assert merged['yaw_control'] is enabled
+
+
+@pytest.mark.parametrize(
+    'sim,source,node_name,image_topic,info_topic',
+    [(True, 'openvins', 'apriltag_front_align',
+      '/uav1/d435i/color/image_raw', '/uav1/d435i/color/camera_info'),
+     (False, 'microvio', 'apriltag_front_align',
+      '/camera/test/front_raw', '/camera/test/front_info')])
+def test_front_alignment_uses_profile_camera_topics(
+        startup, sim, source, node_name, image_topic, info_topic):
+    overrides = {'front_visual_alignment_enabled': True,
+                 'front_cam_topic': image_topic,
+                 'front_cam_info_topic': info_topic,
+                 'front_cam_translation': '[0.17, -0.015, -0.06]',
+                 'front_cam_rotation':
+                     '[0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0]'}
+    context, nodes = launch_nodes(
+        startup, sim, source, False, overrides=overrides)
+    params = {}
+    for group in evaluate_parameters(context, nodes['apriltag_align']._Node__parameters):
+        if isinstance(group, dict):
+            params.update(group)
+    assert perform_substitutions(
+        context,
+        normalize_to_list_of_substitutions(
+            nodes['apriltag_align']._Node__node_name)) == node_name
+    assert params['image_topic'] == image_topic
+    assert params['camera_info_topic'] == info_topic
+
+
+def test_landing_alignment_uses_configured_hardware_camera_topics(startup):
+    overrides = {'front_visual_alignment_enabled': False,
+                 'visual_landing_enabled': True,
+                 'landing_cam_topic': '/camera/test/down_raw',
+                 'landing_cam_info_topic': '/camera/test/down_info',
+                 'landing_cam_translation': '[0.0, 0.0, -0.07]',
+                 'landing_cam_rotation':
+                     '[0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0]'}
+    context, nodes = launch_nodes(
+        startup, False, 'microvio', False, overrides=overrides)
+    params = {}
+    for group in evaluate_parameters(context, nodes['apriltag_align']._Node__parameters):
+        if isinstance(group, dict):
+            params.update(group)
+    assert params['image_topic'] == '/camera/test/down_raw'
+    assert params['camera_info_topic'] == '/camera/test/down_info'
 
 
 def test_mavros_keeps_internal_plugin_names_and_is_single_fcu_owner(startup):

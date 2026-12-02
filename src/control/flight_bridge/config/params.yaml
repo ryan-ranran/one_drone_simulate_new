@@ -47,6 +47,18 @@ flight_bridge:
     visual_alignment_gain: 0.6 # base_link 标签偏差转换为水平对准速度的增益（1/s）
     visual_alignment_max_speed: 0.15 # 视觉对准阶段速度上限，低于普通巡航速度（m/s）
 
+    front_visual_alignment_enabled: true # true 时允许通过 /front_align 服务启动前视 AprilTag 正面对齐
+    front_visual_alignment_topic: /uav1/apriltag/front_target # base_link 坐标系中的前视标签中心
+    front_visual_alignment_distance: 1.5 # 对齐完成后保持的标签正前方距离（m）
+    front_visual_alignment_timeout: 420.0 # 前视对齐总超时；超时后保持当前位置悬停（s）
+    front_visual_alignment_target_timeout: 0.5 # 前视标签消息最大年龄（s）
+    front_visual_alignment_stable_time: 1.0 # 满足位置和速度门限后需连续稳定的时间（s）
+    front_visual_alignment_position_tolerance: 0.08 # 三维标签位置误差总容限（m）
+    front_visual_alignment_speed_tolerance: 0.05 # 对齐完成允许的三维速度（m/s）
+    front_visual_alignment_gain_x: 0.5 # 前后距离误差转换为机体速度的增益（1/s）
+    front_visual_alignment_gain_y: 0.8 # 左右误差转换为机体速度的增益（1/s）
+    front_visual_alignment_gain_z: 0.8 # 上下误差转换为机体速度的增益（1/s）
+    front_visual_alignment_max_speed: 0.15 # 前视视觉对齐三维速度上限（m/s）
 
     arrival_position_deadband: 0.15 # 到点水平位置死区（m），同时满足速度条件才生效
     arrival_velocity_deadband: 0.10 # 到点轨迹水平速度阈值（m/s）
