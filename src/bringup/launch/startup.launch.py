@@ -415,6 +415,14 @@ def setup(context):
                      'yaw_control': arg('yaw_control').lower() == 'true',
                      'visual_landing_enabled': visual_enabled,
                      'front_visual_alignment_enabled': front_visual_enabled}])
+    visual_impact = Node(
+        package='visual_impact', executable='visual_impact',
+        name='visual_impact', output='screen',
+        condition=IfCondition(arg('flight_control').lower()),
+        parameters=[common,
+                    str(Path(get_package_share_directory('visual_impact')) /
+                        'config/params.yaml'),
+                    {'imu_topic': '/' + mavros_ns + '/imu/data'}])
     rviz_tf_filter = Node(
         package='rviz_tf_shift', executable='tf_display_filter.py',
         name='rviz_tf_filter', output='screen',
@@ -455,6 +463,7 @@ def setup(context):
         decision_manager,            # navigation ready -> selected decision -> ordered waypoints
         apriltag_align,              # downward tag -> base_link landing correction
         apriltag_front_align,        # forward tag -> base_link front alignment correction
+        visual_impact,               # one-shot visual impact + retreat behavior
         flight_bridge,               # EGO PositionCommand -> visual alignment -> PX4
         rviz_tf_filter,              # navigation TF only for RViz
         one_drone_rviz,

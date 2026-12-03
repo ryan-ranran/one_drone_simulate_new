@@ -1,0 +1,29 @@
+visual_impact:
+  ros__parameters:
+    target_topic: /uav1/apriltag/front_target
+    imu_topic: /mavros/imu/data
+    odom_topic: /ego/odom
+    flight_state_topic: /flight_state
+    command_topic: /visual_impact/command
+    active_topic: /visual_impact/active
+    state_topic: /visual_impact/state
+    target_timeout: 0.3
+    imu_timeout: 0.3
+    odom_timeout: 0.5
+    impact_speed: 0.40
+    lateral_gain: 0.6
+    vertical_gain: 0.6
+    max_lateral_speed: 0.08
+    max_vertical_speed: 0.08
+    contact_distance: 0.18
+    camera_contact_hold: 0.10
+    require_imu_contact: true
+    imu_baseline_samples: 20
+    impact_acceleration_delta: 3.0
+    impact_imu_hold: 0.05
+    blind_approach_timeout: 1.0
+    blind_approach_distance: 0.30
+    approach_timeout: 420.0
+    retreat_speed: 0.20
+    retreat_distance: 0.5
+    retreat_timeout: 5.0

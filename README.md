@@ -181,6 +181,12 @@ bash scripts/start_algorithm_sim.sh
 对齐稳定后进入 `FRONT_ALIGNED_HOLD`，会持续忽略 Ego 轨迹，避免旧导航目标
 把飞机拉回；只有调用 `ros2 service call /resume_navigation std_srvs/srv/Trigger`
 才恢复导航。
+前视对齐稳定后，可通过
+`ros2 service call /impact/start std_srvs/srv/Trigger` 发起一次撞击。标签保持
+标签可见时继续接近闭环；标签先达到近距离并持续确认后失踪时，改为有限时长、
+有限距离的盲撞。只有 IMU 冲击确认后才撤退；未确认撞击时安全停止并回到
+`FRONT_ALIGNED_HOLD`。若配置 `require_imu_contact: false`，则使用相机近距离
+确认模式。
 前视和下视对齐的启用状态由 `startup` 中各自的开关控制，仿真/真机相机
 话题和外参则由对应 profile 中的 `front_cam_*`、`landing_cam_*` 选择；不再
 由 `sim` 隐式决定。

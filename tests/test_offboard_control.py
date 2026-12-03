@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 import rclpy
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav_msgs.msg import Odometry
 from flight_bridge.mavros_adapter import LocalPosition as VehicleLocalPosition
 from mavros_msgs.msg import State
@@ -185,6 +185,27 @@ def test_front_visual_hold_resumes_alignment_when_tag_returns(bridge):
     assert n.state == 'FRONT_ALIGNING'
     assert n.px4_adapter.velocity_body.call_args.args[0] == pytest.approx((.15, 0., 0.))
     n.px4_adapter.position.assert_not_called()
+
+
+def test_visual_impact_owns_control_then_returns_to_aligned_hold(bridge):
+    n = bridge
+    n.state = 'FRONT_ALIGNED_HOLD'
+    n.hold_target = (1., 2., -1.5)
+    n.on_impact_active(type('ImpactActive', (), {'data': True})())
+    assert n.state == 'IMPACT'
+
+    command = TwistStamped()
+    command.header.frame_id = 'base_link'
+    command.header.stamp.sec = 100
+    command.twist.linear.x = .2
+    n.on_impact_command(command)
+    n.tick()
+    assert n.px4_adapter.velocity_body.call_args.args[0] == pytest.approx(
+        (.2, 0., 0.))
+
+    n.on_impact_active(type('ImpactActive', (), {'data': False})())
+    assert n.state == 'FRONT_ALIGNED_HOLD'
+    assert n.hold_reason == 'VISUAL_IMPACT_COMPLETE'
 
 
 def test_command_loss_latches_stop_then_fresh_command_resumes(bridge):

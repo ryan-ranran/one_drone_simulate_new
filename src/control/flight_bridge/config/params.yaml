@@ -58,7 +58,11 @@ flight_bridge:
     front_visual_alignment_gain_x: 0.5 # 前后距离误差转换为机体速度的增益（1/s）
     front_visual_alignment_gain_y: 0.8 # 左右误差转换为机体速度的增益（1/s）
     front_visual_alignment_gain_z: 0.8 # 上下误差转换为机体速度的增益（1/s）
-    front_visual_alignment_max_speed: 0.15 # 前视视觉对齐三维速度上限（m/s）
+    front_visual_alignment_max_speed: 0.5 # 前视视觉对齐三维速度上限（m/s）
+
+    impact_command_topic: /visual_impact/command
+    impact_active_topic: /visual_impact/active
+    impact_command_timeout: 0.5
 
     arrival_position_deadband: 0.15 # 到点水平位置死区（m），同时满足速度条件才生效
     arrival_velocity_deadband: 0.10 # 到点轨迹水平速度阈值（m/s）
