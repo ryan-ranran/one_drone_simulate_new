@@ -12,9 +12,25 @@ if [[ "$WORLD" == rmuc_2025_field ]]; then
     WORLD=rmuc_2025_3m_vio_columns
 fi
 AUTOSTART=22001
-# x,y,z,roll,pitch,yaw（m/rad）；从出生点沿赛场纵向向内（世界 -Y）。
-# 相机安装方向为机体 +X，旋转整机可保持相机外参和机头方向一致。
-SPAWN_POSE="${SPAWN_POSE:-1.3,9.4,0.5,0,0,-1.5707963267948966}"
+case "$WORLD" in
+    rmuc_2025_3m_vio_columns)
+        # x,y,z,roll,pitch,yaw (m/rad). Face inward from the blue-side start.
+        DEFAULT_SPAWN_POSE=1.3,9.4,0.5,0,0,-1.5707963267948966
+        ;;
+    rmuc2027_official)
+        # The official model's blue hangar floor is at z=1.6 m.
+        DEFAULT_SPAWN_POSE=1.03236869,-1.03237586,1.65,0,0,3.141592653589793
+        ;;
+    default)
+        DEFAULT_SPAWN_POSE=0,0,0.5,0,0,0
+        ;;
+    *)
+        echo "[sim] Unsupported world: $WORLD" >&2
+        echo "[sim] Supported worlds: rmuc_2025_3m_vio_columns, rmuc2027_official, default" >&2
+        exit 1
+        ;;
+esac
+SPAWN_POSE="${SPAWN_POSE:-$DEFAULT_SPAWN_POSE}"
 
 [[ -d "$PX4_DIR/.git" ]] || { echo "PX4 directory missing: $PX4_DIR" >&2; exit 1; }
 [[ "$(git -C "$PX4_DIR" rev-parse HEAD)" == "$PX4_COMMIT" ]] || {
