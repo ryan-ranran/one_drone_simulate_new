@@ -546,6 +546,7 @@ class FlightBridge(Node):
 
 #负责从odom了解当前的速度
     def visual_alignment_speed(self):
+        """下对齐速度"""
         if self.ego_odom is None or not 0 <= self.now() - self.ego_odom_at <= float(self.p('pose_timeout')):
             return math.inf
         velocity = self.ego_odom.twist.twist.linear
@@ -553,13 +554,14 @@ class FlightBridge(Node):
 
 #isfinite是math库中用来判断一个数是不是有限实数的函数
     def front_visual_alignment_speed(self):
+        """前对齐速度"""
         if self.ego_odom is None or not 0 <= self.now() - self.ego_odom_at <= float(self.p('pose_timeout')):
             return math.inf
         velocity = self.ego_odom.twist.twist.linear
         return math.sqrt(velocity.x*velocity.x + velocity.y*velocity.y + velocity.z*velocity.z)
 
     def on_front_visual_alignment(self, msg):
-        """放收到的消息"""
+        """收到的消息"""
         if msg.header.frame_id != 'base_link':
             self.get_logger().warn(
                 f'Front visual target frame {msg.header.frame_id!r} is not base_link',
@@ -567,8 +569,7 @@ class FlightBridge(Node):
             return
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         p = msg.pose.position
-        if (not -0.05 <= self.now() - stamp <=
-                float(self.p('front_visual_alignment_target_timeout')) or
+        if (not -0.05 <= self.now() - stamp <=float(self.p('front_visual_alignment_target_timeout')) or
                 not all(math.isfinite(value) for value in (p.x, p.y, p.z))):
             return
         self.front_visual_alignment_target = msg
@@ -578,8 +579,8 @@ class FlightBridge(Node):
         if not self.p('front_visual_alignment_enabled'):
             response.success, response.message = False, 'Front visual alignment is disabled'
             return response
-        if (self.state not in ('TAKEOFF', 'CRUISE', 'HOLD') or
-                not self.offboard_active() or self.status is None or
+        if (self.state not in ('TAKEOFF', 'CRUISE', 'HOLD') or          #飞行状态不对
+                not self.offboard_active() or self.status is None or    
                 not self.status.armed or not self.pose_valid()):
             response.success = False
             response.message = 'Front alignment requires an airborne OFFBOARD position hold'

@@ -14,6 +14,7 @@ startup:
 
 hardware:
 #这一部分是对齐相关参数
+
   landing_cam_topic: '' # 真机下视相机 image_raw；视觉降落启用时必填
   landing_cam_info_topic: '' # 真机下视相机 camera_info；视觉降落启用时必填
   landing_cam_translation: [] # 真机下视相机在 base_link 中的位置 [x,y,z]

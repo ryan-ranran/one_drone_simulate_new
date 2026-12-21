@@ -7,23 +7,31 @@ visual_impact:
     command_topic: /visual_impact/command
     active_topic: /visual_impact/active
     state_topic: /visual_impact/state
+#这个是判断新鲜度
     target_timeout: 0.3
     imu_timeout: 0.3
     odom_timeout: 0.5
+
     impact_speed: 0.40
-    lateral_gain: 0.6
-    vertical_gain: 0.6
-    max_lateral_speed: 0.08
-    max_vertical_speed: 0.08
-    contact_distance: 0.18
-    camera_contact_hold: 0.10
-    require_imu_contact: true
+    lateral_gain: 0.6    #横向p
+    vertical_gain: 0.6   #高度p
+    max_lateral_speed: 0.08  #横向最大速度
+    max_vertical_speed: 0.08 #高度最大速度
+
+#判断是否撞击到：1.距离小于0.18米达到0.1s直接撤离
+    contact_distance: 0.11
+    camera_contact_hold: 0.2
+#imu目前不用（打开的时候要和视觉同时成立）
+    require_imu_contact: false
     imu_baseline_samples: 20
     impact_acceleration_delta: 3.0
     impact_imu_hold: 0.05
+#判断是否撞击到：盲撞时间达到1s或者前进0.2米 （目前不用）
     blind_approach_timeout: 1.0
-    blind_approach_distance: 0.30
+    blind_approach_distance: 0.20
     approach_timeout: 420.0
+    
+    #回撤速度
     retreat_speed: 0.20
     retreat_distance: 0.5
     retreat_timeout: 5.0

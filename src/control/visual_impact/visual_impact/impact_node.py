@@ -83,6 +83,7 @@ class VisualImpactNode(Node):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def on_target(self, msg):
+        """把收到目标位置的消息放到self.target中"""
         if msg.header.frame_id != 'base_link':
             return
         p = msg.pose.position
@@ -117,6 +118,7 @@ class VisualImpactNode(Node):
         self.flight_state = str(msg.data)
 
     def start(self, _request, response):
+
         if self.controller.state not in ('IDLE', 'DONE'):
             response.success = False
             response.message = 'Impact is already active'
@@ -125,6 +127,7 @@ class VisualImpactNode(Node):
             response.success = False
             response.message = 'Impact requires FRONT_ALIGNED_HOLD'
             return response
+        #分别检查odom,target，imu的新鲜度
         if (self.now() - self.target_at >
                 float(self.get_parameter('target_timeout').value) or
                 self.now() - self.odom_at >
@@ -138,6 +141,7 @@ class VisualImpactNode(Node):
             response.success = False
             response.message = 'Fresh IMU required for impact confirmation'
             return response
+
         response.success = self.controller.start(self.now())
         response.message = ('Impact started' if response.success
                             else 'Impact controller is unavailable')
@@ -147,15 +151,9 @@ class VisualImpactNode(Node):
         return response
 
     def step(self):
-        target_fresh = (
-            self.now() - self.target_at <=
-            float(self.get_parameter('target_timeout').value))
-        odom_fresh = (
-            self.now() - self.odom_at <=
-            float(self.get_parameter('odom_timeout').value))
-        imu_fresh = (
-            self.now() - self.imu_at <=
-            float(self.get_parameter('imu_timeout').value))
+        target_fresh = (self.now() - self.target_at <=float(self.get_parameter('target_timeout').value))
+        odom_fresh = (self.now() - self.odom_at <=float(self.get_parameter('odom_timeout').value))
+        imu_fresh = (self.now() - self.imu_at <=float(self.get_parameter('imu_timeout').value))
         result = self.controller.step(
             self.now(), self.target, target_fresh, self.acceleration_delta,
             imu_fresh,

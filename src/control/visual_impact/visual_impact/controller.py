@@ -72,119 +72,117 @@ class ImpactController:
 
     def step(self, now, tag_position, tag_fresh, acceleration_delta,
              imu_fresh, odom_position, odom_fresh):
+        #撞击前的准备，状态是否符合，是否撞击完成     
         now = float(now)
         if self.state == 'IDLE':
             return ImpactDecision('IDLE')
         if self.state == 'DONE':
             return ImpactDecision('DONE', reason='IMPACT_DONE')
+
+        #常规撞击
         if self.state == 'APPROACH':
             if now - self.started_at >= self.approach_timeout:
                 self.state = 'DONE'
-                return ImpactDecision('DONE', velocity=(0., 0., 0.),
-                                      active=False, reason='APPROACH_TIMEOUT')
+                return ImpactDecision('DONE', velocity=(0., 0., 0.),active=False, reason='APPROACH_TIMEOUT')
             if self.require_imu_contact and not imu_fresh:
-                return ImpactDecision(
-                    'APPROACH_HOLD', active=True, reason='WAITING_FOR_IMU')
+                return ImpactDecision('APPROACH_HOLD', active=True, reason='WAITING_FOR_IMU')
+            #启动imu检测
             if acceleration_delta >= self.impact_acceleration_delta:
                 if self.imu_impact_since is None:
                     self.imu_impact_since = now
             else:
                 self.imu_impact_since = None
+            #转入盲降
             if not tag_fresh or tag_position is None:
-                camera_contact = (
-                    self.contact_since is not None and
-                    now - self.contact_since >= self.camera_contact_hold)
+                camera_contact = (self.contact_since is not None and now - self.contact_since >= self.camera_contact_hold)
                 if camera_contact:
                     self.state = 'APPROACH_BLIND'
                     self.blind_started_at = now
-                    self.blind_origin = (tuple(odom_position)
-                                         if odom_position is not None else None)
-                    return self.blind_step(
-                        now, acceleration_delta, odom_position, odom_fresh)
-                return ImpactDecision(
-                    'APPROACH_HOLD', active=True, reason='WAITING_FOR_TAG')
+                    self.blind_origin = (tuple(odom_position) if odom_position is not None else None)
+                    return self.blind_step(now, acceleration_delta, odom_position, odom_fresh)
+                return ImpactDecision('APPROACH_HOLD', active=True, reason='WAITING_FOR_TAG')
+
             x, y, z = tag_position
             if x <= self.contact_distance:
                 if self.contact_since is None:
                     self.contact_since = now
             else:
                 self.contact_since = None
-            camera_contact = (
-                self.contact_since is not None and
-                now - self.contact_since >= self.camera_contact_hold)
-            imu_contact = (
-                self.imu_impact_since is not None and
-                now - self.imu_impact_since >= self.impact_imu_hold)
+            camera_contact = (self.contact_since is not None and now - self.contact_since >= self.camera_contact_hold)
+            imu_contact = (self.imu_impact_since is not None and now - self.imu_impact_since >= self.impact_imu_hold)
             if camera_contact and (not self.require_imu_contact or imu_contact):
                 return self.begin_retreat(now, odom_position, 'CONTACT_CONFIRMED')
+            #持续接近    
             velocity = (
                 self.impact_speed,
                 clamp(self.lateral_gain * y, self.max_lateral_speed),
                 clamp(self.vertical_gain * z, self.max_vertical_speed))
             return ImpactDecision('APPROACH', velocity=velocity, active=True)
+
+
+        #丢失了图像    
         if self.state == 'APPROACH_BLIND':
+            #1.时间到了完成
             if now - self.blind_started_at >= self.blind_approach_timeout:
                 self.state = 'DONE'
-                return ImpactDecision('DONE', velocity=(0., 0., 0.),
-                                      active=False, reason='BLIND_APPROACH_TIMEOUT')
+                return ImpactDecision('DONE', velocity=(0., 0., 0.),active=False, reason='BLIND_APPROACH_TIMEOUT')
+            #2.没有odom停留
             if not odom_fresh or odom_position is None or self.blind_origin is None:
-                return ImpactDecision(
-                    'APPROACH_BLIND_HOLD', active=True,
-                    reason='WAITING_FOR_ODOMETRY')
-            if (math.dist(self.blind_origin, odom_position) >=
-                    self.blind_approach_distance):
+                return ImpactDecision('APPROACH_BLIND_HOLD', active=True,reason='WAITING_FOR_ODOMETRY')
+            #3.距离到了完成    
+            if (math.dist(self.blind_origin, odom_position) >=self.blind_approach_distance):
                 self.state = 'DONE'
-                return ImpactDecision('DONE', velocity=(0., 0., 0.),
-                                      active=False,
-                                      reason='BLIND_APPROACH_DISTANCE_LIMIT')
+                return ImpactDecision('DONE', velocity=(0., 0., 0.),active=False,reason='BLIND_APPROACH_DISTANCE_LIMIT')
+
+            #针对imu做特殊检测    
             if acceleration_delta >= self.impact_acceleration_delta:
                 if self.imu_impact_since is None:
                     self.imu_impact_since = now
             else:
                 self.imu_impact_since = None
-            imu_contact = (
-                self.imu_impact_since is not None and
-                now - self.imu_impact_since >= self.impact_imu_hold)
+            imu_contact = (self.imu_impact_since is not None and now - self.imu_impact_since >= self.impact_imu_hold)
+
+            #只要imu_impact或者不需要imu （采用非imu只采取这个）
             if imu_contact or not self.require_imu_contact:
-                return self.begin_retreat(
-                    now, odom_position, 'BLIND_CONTACT_CONFIRMED')
-            return ImpactDecision('APPROACH_BLIND',
-                                  velocity=(self.impact_speed, 0., 0.),
-                                  active=True, reason='BLIND_APPROACH')
+                return self.begin_retreat(now, odom_position, 'BLIND_CONTACT_CONFIRMED')
+
+            #保底    
+            return ImpactDecision('APPROACH_BLIND',velocity=(self.impact_speed, 0., 0.),active=True, reason='BLIND_APPROACH')
+
+
+        #回撤阶段                          
         if self.state == 'RETREAT':
             if not odom_fresh or odom_position is None:
-                return ImpactDecision(
-                    'RETREAT_HOLD', active=True, reason='WAITING_FOR_ODOMETRY')
+                return ImpactDecision('RETREAT_HOLD', active=True, reason='WAITING_FOR_ODOMETRY')
             distance = math.dist(self.retreat_origin, odom_position)
             if distance >= self.retreat_distance:
                 self.state = 'DONE'
-                return ImpactDecision('DONE', velocity=(0., 0., 0.),
-                                      active=False, reason='RETREAT_COMPLETE')
+                return ImpactDecision('DONE', velocity=(0., 0., 0.),active=False, reason='RETREAT_COMPLETE')
             if now - self.retreat_started_at >= self.retreat_timeout:
                 self.state = 'DONE'
-                return ImpactDecision('DONE', velocity=(0., 0., 0.),
-                                      active=False, reason='RETREAT_TIMEOUT')
-            return ImpactDecision('RETREAT', velocity=(-self.retreat_speed, 0., 0.),
-                                  active=True)
+                return ImpactDecision('DONE', velocity=(0., 0., 0.),active=False, reason='RETREAT_TIMEOUT')
+            return ImpactDecision('RETREAT', velocity=(-self.retreat_speed, 0., 0.),active=True)
+
+
+        #保底故障    
         raise RuntimeError(f'unknown impact controller state: {self.state}')
+
+
+
+
+
 
     def blind_step(self, now, acceleration_delta, odom_position, odom_fresh):
         if not odom_fresh or odom_position is None or self.blind_origin is None:
-            return ImpactDecision(
-                'APPROACH_BLIND_HOLD', active=True,
-                reason='WAITING_FOR_ODOMETRY')
+            return ImpactDecision('APPROACH_BLIND_HOLD', active=True,reason='WAITING_FOR_ODOMETRY')
         if acceleration_delta >= self.impact_acceleration_delta:
             self.imu_impact_since = now
-        return ImpactDecision('APPROACH_BLIND',
-                              velocity=(self.impact_speed, 0., 0.),
-                              active=True, reason='BLIND_APPROACH')
+        return ImpactDecision('APPROACH_BLIND',velocity=(self.impact_speed, 0., 0.),active=True, reason='BLIND_APPROACH')
 
     def begin_retreat(self, now, odom_position, reason):
         if odom_position is None:
-            return ImpactDecision(
-                'APPROACH_HOLD', active=True, reason='WAITING_FOR_ODOMETRY')
+            return ImpactDecision('APPROACH_HOLD', active=True, reason='WAITING_FOR_ODOMETRY')
         self.state = 'RETREAT'
         self.retreat_started_at = now
         self.retreat_origin = tuple(odom_position)
-        return ImpactDecision('RETREAT', velocity=(-self.retreat_speed, 0., 0.),
-                              active=True, reason=reason)
+        return ImpactDecision('RETREAT', velocity=(-self.retreat_speed, 0., 0.),active=True, reason=reason)
