@@ -6,7 +6,7 @@
 /**/sys:
   ros__parameters:
     heartbeat_rate: 1.0 # MAVROS 自身的 MAVLink 心跳 Hz；OFFBOARD 保活来自 20 Hz 设定值
-    conn_timeout: 3.0 # 飞控心跳超时 s
+    conn_timeout: 10.0 # 飞控心跳超时 s
 /**/time:
   ros__parameters:
     timesync_mode: MAVLINK # 通过 MAVLink 估计飞控启动时钟与 ROS 时钟偏移

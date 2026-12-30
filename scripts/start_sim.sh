@@ -18,8 +18,9 @@ case "$WORLD" in
         DEFAULT_SPAWN_POSE=1.3,9.4,0.5,0,0,-1.5707963267948966
         ;;
     rmuc2027_official)
-        # The official model's blue hangar floor is at z=1.6 m.
-        DEFAULT_SPAWN_POSE=1.03236869,-1.03237586,1.65,0,0,3.141592653589793
+        # Keep the original RMUC2025 start position's x, height, and inward
+        # heading; move y just inside the RMUC2027 boundary for a clear start.
+        DEFAULT_SPAWN_POSE=0.5,2.4,0.5,0,0,-1.5707963267948966
         ;;
     default)
         DEFAULT_SPAWN_POSE=0,0,0.5,0,0,0

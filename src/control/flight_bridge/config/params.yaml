@@ -69,7 +69,7 @@ flight_bridge:
     arrival_exit_scale: 1.5 # 到点死区退出阈值倍率；大于 1 可防止边界抖动
     command_timeout: 0.2 # 轨迹指令接收超时（s）；轨迹服务器继续发布旧轨迹时不会触发
     pose_timeout: 0.5 # 位置或里程计接收超时（s）
-    status_timeout: 1.5 # PX4 状态消息接收超时（s）
+    status_timeout: 15.0 # PX4 状态消息接收超时（s）
     takeoff_tolerance: 0.2 # 起飞位置允许误差（m）
     takeoff_stable_time: 1.0 # 显式调用 /takeoff 后，到高确认的持续时间（s）；手动接管不经过此流程
     trajectory_max_sample_age: 0.5 # 接收 EGO 轨迹样本时允许的最大 ROS 时间戳年龄（s）

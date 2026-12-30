@@ -8,7 +8,7 @@ startup:
   yaw_control: false # true 使用平移/yaw 解耦策略；false 保持起飞/手动接入 OFFBOARD 时的机头方向，自动补偿飞控航向重置
   flight_control: true # true 启动飞控控制与起降服务；无桨定位检查设为 false
   visual_landing_enabled: false # true 时 /land 先使用下视 AprilTag 对准，再交给 PX4 AUTO.LAND
-  front_visual_alignment_enabled: true # true 时启动前视 AprilTag 检测并启用 /front_align 服务
+  front_visual_alignment_enabled: false # true 时启动前视 AprilTag 检测并启用 /front_align 服务
   map_file: '' # 留空读取 global_config.yaml 的 map；也可填地图 YAML 文件名或绝对路径
   depth_scale: 0.001 # 16UC1 深度单位转换到 m 的比例；32FC1 深度已是 m
 
@@ -62,7 +62,7 @@ simulation:
   bootstrap_hover_thrust: 0.75 # 当前 X500+相机在 Gazebo 电机速度模型中的悬停推力约值，仅用于仿真姿态起飞
   bootstrap_max_thrust: 0.85 # 仿真起飞推力上限；不能照搬到真机
   localization_source: openvins # 仿真使用 OpenVINS，不读取实机 microvio 串口
-  perception_enabled: true # 仿真图像生成深度；EGO 规划独立启动
+  perception_enabled: false # 仿真图像生成深度；EGO 规划独立启动
   depth_source: software # 仿真使用图像计算深度
   calibration_dir: '' # 仿真自动使用 vio_bridge/config/openvins_sim
   target_system: 2 # 当前仿真飞控 MAV_SYS_ID
